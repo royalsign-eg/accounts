@@ -1902,12 +1902,19 @@ function stockItemForm(x,pre={}){
         <div class="hint convh" style="margin:0"></div></div>
       <div class="two"><label>رصيد أول المدة<input name="openingQty" inputmode="none" data-calc value="${esc(v.openingQty||'')}" placeholder="0"></label>
         <label>تكلفة الوحدة<input name="openingCost" inputmode="decimal" value="${esc(v.openingCost||'')}" placeholder="0"></label></div>
+      <div class="box"><h4>حساب الوزن أوتوماتيك (للصاج والألواح بالكيلو)</h4>
+        <div class="two"><label>نوع المعدن<select name="density"><option value="">— مش صاج —</option>${METALS.map(([n,d])=>`<option value="${d}" ${num(v.density)===d?'selected':''}>${n} (${d})</option>`).join('')}</select></label>
+        <label>السُمك (مم)<input name="thick" inputmode="decimal" value="${esc(v.thick||'')}" placeholder="مثلاً: 1.5"></label></div>
+        <div class="two"><label>طول اللوح (م)<input name="sheetL" inputmode="decimal" value="${esc(v.sheetL||'')}" placeholder="مثلاً: 2.5"></label><label>عرض اللوح (م)<input name="sheetW" inputmode="decimal" value="${esc(v.sheetW||'')}" placeholder="مثلاً: 1.25"></label></div>
+        <div class="hint wth" style="margin:0"></div></div>
       <label>الحد الأدنى (تنبيه لما يقرب يخلص)<input name="minQty" inputmode="decimal" value="${esc(v.minQty||'')}" placeholder="اختياري"></label>
       <label>ملاحظات<input name="notes" value="${esc(v.notes||'')}"></label><div class="err"></div></div>`);
     let kindV;kindV=segBind(b,'kind',v.kind||'raw');
     const conv=()=>{const u=val(b,'unit')||'وحدة',bu=val(b,'buyUnit'),f=num(val(b,'buyFactor'));
       b.querySelector('.convh').textContent=bu?(f?`لما تشتري 10 ${bu}، المخزن هيزيد ${fmtQ(10*f)} ${u}.`:`اكتب الـ${bu} فيها كام ${u}.`):'لو بتشتري وتصرف بنفس الوحدة، سيبها فاضية.';
-      b.querySelector('.fw').firstChild.textContent=`الـ${bu||'وحدة'} فيها كام ${u}`};
+      b.querySelector('.fw').firstChild.textContent=`الـ${bu||'وحدة'} فيها كام ${u}`;
+      const d=num(val(b,'density')),t=num(val(b,'thick')),L=num(val(b,'sheetL')),W=num(val(b,'sheetW'));
+      b.querySelector('.wth').textContent=d&&t?`المتر المربع = ${fmtQ(t*d)} كيلو${L&&W?` • اللوح ${fmt(L)}×${fmt(W)} = ${fmtQ(L*W*t*d)} كيلو`:''}. في إذن الصرف اكتب عدد الألواح ومقاسها، والوزن يتحسب لوحده. خلّي وحدة المخزن "كيلو".`:'اختار نوع المعدن واكتب السُمك لو الصنف صاج بيتحسب بالكيلو. كل سُمك اعمله صنف لوحده (صاج 1.5 مم، صاج 2 مم).'};
     b.addEventListener('input',conv);b.addEventListener('change',conv);conv();
     const err=b.querySelector('.err');
     const save=async()=>{const name=val(b,'name');if(!name){err.textContent='اكتب اسم الصنف';return}
@@ -1916,7 +1923,7 @@ function stockItemForm(x,pre={}){
       if(val(b,'buyUnit')&&!(num(val(b,'buyFactor'))>0)){err.textContent='اكتب وحدة الشراء فيها كام وحدة مخزن';return}
       const ref=x?col('items').doc(x.id):col('items').doc();
       if(await run(()=>ref.set({name,kind:kindV(),unit:val(b,'unit'),buyUnit:val(b,'buyUnit'),buyFactor:num(val(b,'buyFactor')),openingQty:num(val(b,'openingQty')),openingCost:num(val(b,'openingCost')),
-        minQty:num(val(b,'minQty')),notes:val(b,'notes'),createdAt:x?.createdAt||Date.now(),updatedAt:Date.now()}))){toast('اتحفظ الصنف');popSheet()}};
+        minQty:num(val(b,'minQty')),density:num(val(b,'density')),thick:num(val(b,'thick')),sheetL:num(val(b,'sheetL')),sheetW:num(val(b,'sheetW')),notes:val(b,'notes'),createdAt:x?.createdAt||Date.now(),updatedAt:Date.now()}))){toast('اتحفظ الصنف');popSheet()}};
     const del=x?async()=>{const used=stockMoves(x.id).filter(e=>e.act).length;if(used){toast(`مينفعش تحذفه — عليه ${used} حركة`);return}
       if(await confirmBox(`تحذف صنف "${x.name}"؟`)&&await run(()=>col('items').doc(x.id).delete())){toast('اتحذف');closeAll()}}:null;
     return {title:x?'تعديل صنف':'صنف جديد',body:b,foot:footBtns(save,del),focus:x?null:'[name=name]'};
@@ -1964,11 +1971,11 @@ function mfgForm(x,pre={}){
       <label>ملاحظات<input name="note" value="${esc(v.note||'')}"></label><div class="warn hint" style="color:var(--out)"></div><div class="err"></div></div>`);
     const iw=b.querySelector('.ins');
     const add=i=>{const r=el(`<div class="ln"><div class="r1" style="display:grid;grid-template-columns:1fr 34px;gap:6px;margin-bottom:6px"><select class="ii">${opts(S.items,i.itemId,'— اختار الخامة —')}</select><button type="button" class="x">${I.x}</button></div>
-        <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center"><input class="iq" inputmode="none" data-calc data-expr="${esc(i.expr||'')}" placeholder="الكمية" value="${esc(i.qty)}"><span class="iinfo" style="font-size:12px;color:var(--muted)"></span></div></div>`);
-      r.querySelector('.x').onclick=()=>{r.remove();calc()};iw.appendChild(r)};
+        <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center"><input class="iq" inputmode="none" data-calc data-expr="${esc(i.expr||'')}" placeholder="الكمية" value="${esc(i.qty)}"><span class="iinfo" style="font-size:12px;color:var(--muted)"></span></div><div class="shw" style="display:none"></div></div>`);
+      r.querySelector('.x').onclick=()=>{r.remove();calc()};iw.appendChild(r);r.querySelector('.ii').addEventListener('change',()=>sheetRow(r));sheetRow(r,i)};
     v.inputs.forEach(add);
     b.querySelector('.addln').onclick=()=>{add({itemId:'',qty:''});calc()};
-    const read=()=>[...iw.querySelectorAll('.ln')].map(r=>({itemId:r.querySelector('.ii').value,qty:r2x(num(r.querySelector('.iq').value)),expr:r.querySelector('.iq').dataset.expr||'',el:r}));
+    const read=()=>[...iw.querySelectorAll('.ln')].map(r=>({itemId:r.querySelector('.ii').value,qty:r2x(num(r.querySelector('.iq').value)),expr:r.querySelector('.iq').dataset.expr||'',...sheetData(r),el:r}));
     const calc=()=>{const ins=read(),pq=num(val(b,'qty')),ex=num(val(b,'extra'));let mat=0;const warns=[];
       ins.forEach(i=>{const it=find('items',i.itemId),info=i.el.querySelector('.iinfo');if(!it){info.textContent='';return}
         const avail=stockQty(it.id)+own(it.id),c=avgCost(it.id);mat+=i.qty*c;
@@ -1985,12 +1992,27 @@ function mfgForm(x,pre={}){
       if(ins.some(i=>i.itemId===productId)){err.textContent='المنتج مينفعش يبقى خامة لنفسه';return}
       const projectId=await resolveProject(b,err);if(projectId===false)return;
       const ref=x?col('mfg').doc(x.id):col('mfg').doc();
-      if(await run(()=>ref.set({productId,qty:pq,date:val(b,'date')||today(),number:val(b,'number'),projectId,inputs:ins.map(i=>({itemId:i.itemId,qty:i.qty,...(i.expr?{expr:i.expr}:{})})),
+      if(await run(()=>ref.set({productId,qty:pq,date:val(b,'date')||today(),number:val(b,'number'),projectId,inputs:ins.map(i=>({itemId:i.itemId,qty:i.qty,...(i.expr?{expr:i.expr}:{}),...(i.sn?{sn:i.sn,sl:i.sl,sw:i.sw}:{})})),
         extra:num(val(b,'extra')),note:val(b,'note'),createdAt:x?.createdAt||Date.now(),updatedAt:Date.now()}))){toast('اتسجّل أمر التصنيع');popSheet()}};
     const del=x?async()=>{if(await confirmBox('تحذف أمر التصنيع؟ الخامات هترجع للمخزن والمنتج هيتشال.')&&await run(()=>col('mfg').doc(x.id).delete())){toast('اتحذف');popSheet()}}:null;
     return {title:x?'تعديل أمر تصنيع':'أمر تصنيع',body:b,foot:footBtns(save,del),focus:null};
   };
 }
+const METALS=[['حديد / صاج أسود أو مجلفن',7.85],['استانلس',7.93],['ألومنيوم',2.7],['نحاس',8.9]];
+const isSheet=it=>it&&num(it.density)>0&&num(it.thick)>0;
+/* سطر الألواح: عدد × طول × عرض → وزن بالكيلو */
+function sheetRow(line,i){
+  const w=line.querySelector('.shw'),it=find('items',line.querySelector('.ii').value);
+  if(!isSheet(it)){w.innerHTML='';w.style.display='none';return}
+  if(w.dataset.it===it.id)return;w.dataset.it=it.id;w.style.display='';
+  w.innerHTML=`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0 -2px;font-size:12px;color:var(--muted)"><span>عدد الألواح</span><span>الطول (م)</span><span>العرض (م)</span></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0"><input class="shn" inputmode="decimal" placeholder="عدد الألواح" value="${esc(i&&i.sn||'')}"><input class="shl" inputmode="decimal" placeholder="طول م" value="${esc(i&&i.sl||it.sheetL||'')}"><input class="shwd" inputmode="decimal" placeholder="عرض م" value="${esc(i&&i.sw||it.sheetW||'')}"></div><div class="shinfo" style="font-size:12px;color:var(--muted)">صاج ${fmt(num(it.thick))} مم • اكتب عدد الألواح ومقاسها والوزن يتحسب لوحده</div>`;
+  const go=()=>{const n=num(w.querySelector('.shn').value),L=num(w.querySelector('.shl').value),W=num(w.querySelector('.shwd').value);if(!(n&&L&&W))return;
+    const kg=r2x(n*L*W*num(it.thick)*num(it.density)),q=line.querySelector('.iq');q.value=kg;q.dataset.expr='';
+    w.querySelector('.shinfo').textContent=`${fmt(n)} لوح × ${fmt(L)}×${fmt(W)} م × ${fmt(num(it.thick))} مم = ${fmtQ(kg)} كيلو`;q.dispatchEvent(new Event('input',{bubbles:true}))};
+  w.querySelectorAll('input').forEach(x=>x.addEventListener('input',go));
+}
+const sheetData=r=>{const w=r.querySelector('.shw');if(!w||w.style.display==='none'||!w.querySelector('.shn'))return {};
+  const n=num(w.querySelector('.shn').value);return n?{sn:n,sl:num(w.querySelector('.shl').value),sw:num(w.querySelector('.shwd').value)}:{}};
 const issueCost=m=>r2(sum(m.lines||[],x=>num(x.qty)*avgCost(x.itemId)));
 function issueForm(x,pre={}){
   return ()=>{
@@ -2005,11 +2027,11 @@ function issueForm(x,pre={}){
       <label>ملاحظات<input name="note" value="${esc(v.note||'')}"></label><div class="warn hint" style="color:var(--out)"></div><div class="err"></div></div>`);
     const iw=b.querySelector('.ins');
     const add=i=>{const r=el(`<div class="ln"><div class="r1" style="display:grid;grid-template-columns:1fr 34px;gap:6px;margin-bottom:6px"><select class="ii">${opts(S.items,i.itemId,'— اختار الخامة —')}</select><button type="button" class="x">${I.x}</button></div>
-        <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center"><input class="iq" inputmode="none" data-calc data-expr="${esc(i.expr||'')}" placeholder="الكمية" value="${esc(i.qty)}"><span class="iinfo" style="font-size:12px;color:var(--muted)"></span></div></div>`);
-      r.querySelector('.x').onclick=()=>{r.remove();calc()};iw.appendChild(r)};
+        <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center"><input class="iq" inputmode="none" data-calc data-expr="${esc(i.expr||'')}" placeholder="الكمية" value="${esc(i.qty)}"><span class="iinfo" style="font-size:12px;color:var(--muted)"></span></div><div class="shw" style="display:none"></div></div>`);
+      r.querySelector('.x').onclick=()=>{r.remove();calc()};iw.appendChild(r);r.querySelector('.ii').addEventListener('change',()=>sheetRow(r));sheetRow(r,i)};
     v.lines.forEach(add);
     b.querySelector('.addln').onclick=()=>{add({itemId:'',qty:''});calc()};
-    const read=()=>[...iw.querySelectorAll('.ln')].map(r=>({itemId:r.querySelector('.ii').value,qty:r2x(num(r.querySelector('.iq').value)),expr:r.querySelector('.iq').dataset.expr||'',el:r}));
+    const read=()=>[...iw.querySelectorAll('.ln')].map(r=>({itemId:r.querySelector('.ii').value,qty:r2x(num(r.querySelector('.iq').value)),expr:r.querySelector('.iq').dataset.expr||'',...sheetData(r),el:r}));
     const calc=()=>{const ins=read();let tot=0;const warns=[];
       ins.forEach(i=>{const it=find('items',i.itemId),info=i.el.querySelector('.iinfo');if(!it){info.textContent='';return}
         const avail=stockQty(it.id)+own(it.id),c=avgCost(it.id);tot+=i.qty*c;
@@ -2026,7 +2048,7 @@ function issueForm(x,pre={}){
       const projectId=await resolveProject(b,err);if(projectId===false)return;
       const place=val(b,'place');
       const ref=x?col('issues').doc(x.id):col('issues').doc();
-      const ok=await run(async()=>{await ref.set({projectId,place,date:val(b,'date')||today(),number:val(b,'number'),lines:ins.map(i=>({itemId:i.itemId,qty:i.qty,...(i.expr?{expr:i.expr}:{})})),note:val(b,'note'),createdAt:x?.createdAt||Date.now(),updatedAt:Date.now()});
+      const ok=await run(async()=>{await ref.set({projectId,place,date:val(b,'date')||today(),number:val(b,'number'),lines:ins.map(i=>({itemId:i.itemId,qty:i.qty,...(i.expr?{expr:i.expr}:{}),...(i.sn?{sn:i.sn,sl:i.sl,sw:i.sw}:{})})),note:val(b,'note'),createdAt:x?.createdAt||Date.now(),updatedAt:Date.now()});
         const pr=find('projects',projectId);if(place&&pr&&!(pr.places||[]).some(z=>norm(z)===norm(place)))await col('projects').doc(projectId).set({...pr,places:[...(pr.places||[]),place],updatedAt:Date.now()})});
       if(ok){toast('اتسجّل إذن الصرف');popSheet()}};
     const del=x?async()=>{if(await confirmBox('تحذف إذن الصرف؟ الخامات هترجع للمخزن.')&&await run(()=>col('issues').doc(x.id).delete())){toast('اتحذف');popSheet()}}:null;
