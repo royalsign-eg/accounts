@@ -1914,6 +1914,8 @@ function stockItemForm(x,pre={}){
       b.querySelector('.convh').textContent=bu?(f?`لما تشتري 10 ${bu}، المخزن هيزيد ${fmtQ(10*f)} ${u}.`:`اكتب الـ${bu} فيها كام ${u}.`):'لو بتشتري وتصرف بنفس الوحدة، سيبها فاضية.';
       b.querySelector('.fw').firstChild.textContent=`الـ${bu||'وحدة'} فيها كام ${u}`;
       const d=num(val(b,'density')),t=num(val(b,'thick')),L=num(val(b,'sheetL')),W=num(val(b,'sheetW'));
+      const kgU=isKg(val(b,'unit'));
+      if(!kgU&&val(b,'unit')){b.querySelector('.wth').textContent=L&&W?`في إذن الصرف هتكتب عدد الألواح ومقاسها: اللوح الكامل = 1 ${val(b,'unit')}، والحتة بتتحسب بنسبة مساحتها (مثلاً نص لوح = 0.5).`:`وحدة المخزن "${val(b,'unit')}": اكتب طول وعرض اللوح بس عشان تقدر تصرف حتت بمقاسها. السُمك والمعدن مش لازمين إلا لو الوحدة كيلو.`;return}
       b.querySelector('.wth').textContent=d&&t?`المتر المربع = ${fmtQ(t*d)} كيلو${L&&W?` • اللوح ${fmt(L)}×${fmt(W)} = ${fmtQ(L*W*t*d)} كيلو`:''}. في إذن الصرف اكتب عدد الألواح ومقاسها، والوزن يتحسب لوحده. خلّي وحدة المخزن "كيلو".`:'اختار نوع المعدن واكتب السُمك لو الصنف صاج بيتحسب بالكيلو. كل سُمك اعمله صنف لوحده (صاج 1.5 مم، صاج 2 مم).'};
     b.addEventListener('input',conv);b.addEventListener('change',conv);conv();
     const err=b.querySelector('.err');
@@ -1999,16 +2001,18 @@ function mfgForm(x,pre={}){
   };
 }
 const METALS=[['حديد / صاج أسود أو مجلفن',7.85],['استانلس',7.93],['ألومنيوم',2.7],['نحاس',8.9]];
-const isSheet=it=>it&&num(it.density)>0&&num(it.thick)>0;
+const isKg=u=>/كيلو|كجم|كغ|kg/i.test(u||'');
+/* صاج بالكيلو: محتاج المعدن والسُمك • صاج بالألواح: محتاج مقاس اللوح (الحتت بتتحسب بنسبة مساحتها من اللوح) */
+const isSheet=it=>it&&(isKg(it.unit)?num(it.density)>0&&num(it.thick)>0:num(it.sheetL)>0&&num(it.sheetW)>0);
 /* سطر الألواح: عدد × طول × عرض → وزن بالكيلو */
 function sheetRow(line,i){
   const w=line.querySelector('.shw'),it=find('items',line.querySelector('.ii').value);
   if(!isSheet(it)){w.innerHTML='';w.style.display='none';return}
   if(w.dataset.it===it.id)return;w.dataset.it=it.id;w.style.display='';
-  w.innerHTML=`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0 -2px;font-size:12px;color:var(--muted)"><span>عدد الألواح</span><span>الطول (م)</span><span>العرض (م)</span></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0"><input class="shn" inputmode="decimal" placeholder="عدد الألواح" value="${esc(i&&i.sn||'')}"><input class="shl" inputmode="decimal" placeholder="طول م" value="${esc(i&&i.sl||it.sheetL||'')}"><input class="shwd" inputmode="decimal" placeholder="عرض م" value="${esc(i&&i.sw||it.sheetW||'')}"></div><div class="shinfo" style="font-size:12px;color:var(--muted)">صاج ${fmt(num(it.thick))} مم • اكتب عدد الألواح ومقاسها والوزن يتحسب لوحده</div>`;
+  w.innerHTML=`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0 -2px;font-size:12px;color:var(--muted)"><span>عدد الألواح</span><span>الطول (م)</span><span>العرض (م)</span></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0"><input class="shn" inputmode="decimal" placeholder="عدد الألواح" value="${esc(i&&i.sn||'')}"><input class="shl" inputmode="decimal" placeholder="طول م" value="${esc(i&&i.sl||it.sheetL||'')}"><input class="shwd" inputmode="decimal" placeholder="عرض م" value="${esc(i&&i.sw||it.sheetW||'')}"></div><div class="shinfo" style="font-size:12px;color:var(--muted)">${isKg(it.unit)?`صاج ${fmt(num(it.thick))} مم • اكتب عدد الألواح ومقاسها والوزن يتحسب لوحده`:`اللوح الكامل ${fmt(num(it.sheetL))}×${fmt(num(it.sheetW))} م • لو قطعت حتت، اكتب عددها ومقاسها وتتحسب بنسبتها من اللوح`}</div>`;
   const go=()=>{const n=num(w.querySelector('.shn').value),L=num(w.querySelector('.shl').value),W=num(w.querySelector('.shwd').value);if(!(n&&L&&W))return;
-    const kg=r2x(n*L*W*num(it.thick)*num(it.density)),q=line.querySelector('.iq');q.value=kg;q.dataset.expr='';
-    w.querySelector('.shinfo').textContent=`${fmt(n)} لوح × ${fmt(L)}×${fmt(W)} م × ${fmt(num(it.thick))} مم = ${fmtQ(kg)} كيلو`;q.dispatchEvent(new Event('input',{bubbles:true}))};
+    const kgU=isKg(it.unit),kg=kgU?r2x(n*L*W*num(it.thick)*num(it.density)):r2x(n*L*W/(num(it.sheetL)*num(it.sheetW))),q=line.querySelector('.iq');q.value=kg;q.dataset.expr='';
+    w.querySelector('.shinfo').textContent=kgU?`${fmt(n)} لوح × ${fmt(L)}×${fmt(W)} م × ${fmt(num(it.thick))} مم = ${fmtQ(kg)} كيلو`:`${fmt(n)} × ${fmt(L)}×${fmt(W)} م = ${fmtQ(kg)} ${it.unit||'لوح'}`;q.dispatchEvent(new Event('input',{bubbles:true}))};
   w.querySelectorAll('input').forEach(x=>x.addEventListener('input',go));
 }
 const sheetData=r=>{const w=r.querySelector('.shw');if(!w||w.style.display==='none'||!w.querySelector('.shn'))return {};
