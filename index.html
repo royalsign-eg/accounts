@@ -472,7 +472,7 @@ const byDateDesc=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)
 const byDateAsc=(a,b)=>-byDateDesc(a,b);
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ar');
 
-const COLS=['partners','customers','suppliers','txns','purchases','statements','dedItems','contribs','sales','projects','transfers','employees','empTx','items','mfg','stockAdj','settings','dists'];
+const COLS=['partners','customers','suppliers','txns','purchases','statements','dedItems','contribs','sales','projects','transfers','employees','empTx','items','mfg','stockAdj','settings','dists','issues'];
 const S={};COLS.forEach(c=>S[c]=[]);
 const loaded={};
 let db=null,view='home',cashFilter='all',stFilter='all',q={};
@@ -480,7 +480,7 @@ let wFrom='',wTo='',wProfit='',salesTab='st',invFilter='all';
 const KIND={general:'عام',customer:'عميل',supplier:'مورد',partner:'شريك'};
 const KCOL={customer:'customers',supplier:'suppliers',partner:'partners'};
 const VIEWS=[['home','الرئيسية','home'],['cash','الصندوق','cash'],['statements','المبيعات','doc'],
-  ['customers','العملاء','users'],['suppliers','الموردين','truck'],['employees','الموظفين','badge'],['partners','الشركاء','pie'],['reports','التقارير','chart'],['stock','المخزن','box'],['vat','القيمة المضافة','chart']];
+  ['customers','العملاء','users'],['suppliers','الموردين','truck'],['employees','الموظفين','badge'],['partners','الشركاء','pie'],['reports','التقارير','chart'],['stock','المخزن','box'],['vat','القيمة المضافة','chart'],['pprofit','ربح المشاريع','chart']];
 
 function find(col,id){return S[col].find(x=>x.id===id)}
 function nameOf(col,id){const x=find(col,id);return x?x.name:'(محذوف)'}
@@ -539,7 +539,7 @@ function renderNav(){
   $('#nav').innerHTML=NAV.map(([k,l,i])=>`<button data-act="${k==='more'?'more':'nav'}" data-v="${k}" class="${view===k||(k==='more'&&(view==='partners'||view==='reports'||view==='vat'))?'on':''}">${I[i]}${l}</button>`).join('');
   $('#hTitle').textContent=VIEWS.find(v=>v[0]===view)[1];
   $('#fab').innerHTML=I.plus;
-  $('#fab').style.visibility=(view==='reports'||view==='vat')?'hidden':'';
+  $('#fab').style.visibility=(view==='reports'||view==='vat'||view==='pprofit')?'hidden':'';
 }
 let rq=0;
 function scheduleRender(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;render()})}
@@ -837,7 +837,12 @@ function projDetail(id){
     const body=el(`<div>
       <div class="card hero"><div class="lbl">مبيعات المشروع (الصافي)</div><div class="big">${money(s.total)}</div>
         <div class="sub"><span>المسدد ${money(s.coll)}</span><span>الباقي ${money(s.rem)}</span>${s.ded?`<span>استقطاعات ${money(s.ded)}</span>`:''}</div></div>
-      <div class="acts"><button class="btn" data-act="addSale" data-proj="${esc(id)}">فاتورة بيع</button><button class="btn ghost" data-act="editProj" data-id="${esc(id)}">تعديل المشروع</button><button class="btn ghost" data-act="printSheet" data-title="${esc('تقرير مشروع '+p.name)}">🖨 طباعة</button></div>
+      ${(()=>{const f=projProfit(id);return f.rev||f.cost?`<div class="card"><b>ربح المشروع</b><table class="led" style="margin-top:6px"><tbody>
+        <tr><td>الإيراد (من غير ق.م)</td><td class="n">${money(f.rev)}</td></tr>
+        <tr><td>مشتريات مباشرة</td><td class="n">−${fmt(f.pur)}</td></tr>${f.stk?`<tr><td>خامات من المخزن</td><td class="n">−${fmt(f.stk)}</td></tr>`:''}${f.exp?`<tr><td>مصروفات من الصندوق</td><td class="n">−${fmt(f.exp)}</td></tr>`:''}${f.ded?`<tr><td>استقطاعات المستخلصات</td><td class="n">−${fmt(f.ded)}</td></tr>`:''}
+        <tr><td>نصيبه من المرتبات</td><td class="n">−${fmt(f.salary)}</td></tr>
+        <tr style="font-weight:800;background:#f6f8f7"><td>صافي الربح</td><td class="n" style="color:var(--${f.profit>=0?'in':'out'})">${money(f.profit)}</td></tr></tbody></table></div>`:''})()}
+      <div class="acts"><button class="btn" data-act="addSale" data-proj="${esc(id)}">فاتورة بيع</button>${S.items.length?`<button class="btn ghost" data-act="addIssue" data-proj="${esc(id)}">📤 صرف خامات</button>`:''}<button class="btn ghost" data-act="editProj" data-id="${esc(id)}">تعديل المشروع</button><button class="btn ghost" data-act="printSheet" data-title="${esc('تقرير مشروع '+p.name)}">🖨 طباعة</button></div>
       ${s.inv.some(x=>x.place)?`<div class="box"><h4>حسب المكان</h4>${Object.entries(byPl).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="sum"><span>📍 ${esc(k)}</span><b>${money(v)}</b></div>`).join('')}</div>`:''}
       ${Object.keys(byCust).length>1?`<div class="box"><h4>حسب العميل</h4>${Object.entries(byCust).map(([k,v])=>`<div class="sum"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join('')}</div>`:''}
       ${rows.length?`<div style="overflow-x:auto"><table class="led"><thead><tr><th>التاريخ</th><th>البيان</th><th>القيمة</th><th>المسدد</th><th>الرصيد</th></tr></thead><tbody>
@@ -894,6 +899,7 @@ reports(){return reportView()},
 employees(){return empView()},
 stock(){return stockView()},
 vat(){return vatView()},
+pprofit(){return ppView()},
 suppliers(){return partyList('suppliers')},
 partners(){
   const data=S.partners.map(p=>({p,bal:partnerPaid(p.id)}));
@@ -1799,6 +1805,7 @@ function stockMoves(id){
   S.mfg.forEach(m=>{
     if(m.productId===id)ev.push({date:m.date,ca:m.createdAt,t:`تصنيع ${m.number||''}`,in:num(m.qty),out:0,cost:'mfg',m,act:'editMfg',id:m.id});
     (m.inputs||[]).forEach(x=>{if(x.itemId===id)ev.push({date:m.date,ca:m.createdAt,t:`صرف لتصنيع ${m.number||''} — ${nameOf('items',m.productId)}`,in:0,out:num(x.qty),cost:null,act:'editMfg',id:m.id})})});
+  S.issues.forEach(m=>(m.lines||[]).forEach(x=>{if(x.itemId===id)ev.push({date:m.date,ca:m.createdAt,t:`صرف لمشروع ${nameOf('projects',m.projectId)}${m.place?' / '+m.place:''}${m.number?' — إذن '+m.number:''}`,in:0,out:num(x.qty),cost:null,act:'editIssue',id:m.id})}));
   S.stockAdj.forEach(a=>{if(a.itemId===id){const q=num(a.qty);ev.push({date:a.date,ca:a.createdAt,t:`تسوية — ${a.reason||'جرد'}${a.note?' ('+a.note+')':''}`,in:q>0?q:0,out:q<0?-q:0,cost:q>0&&num(a.unitCost)?num(a.unitCost):null,act:'editAdj',id:a.id})}});
   const ev2=ev.filter(e=>e.t.startsWith('رصيد أول')||afterStart(e.date));
   ev2.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.ca||0)-(b.ca||0));
@@ -1831,7 +1838,15 @@ function itemRow(it){const q=stockQty(it.id),c=avgCost(it.id);
     ${q<0?'<div style="margin-top:3px"><span class="tag" style="background:var(--out-l);color:var(--out)">رصيد بالسالب</span></div>':lowStock(it)?'<div style="margin-top:3px"><span class="tag warn">قرب يخلص</span></div>':''}</div>
     <div class="a ${q<0?'neg':''}"><span class="num">${fmtQ(q)}</span><small>${esc(it.unit||'')}</small></div></button>`}
 function stockView(){
-  const tabs=`<div class="seg">${[['items','الأصناف ('+S.items.length+')'],['mfg','التصنيع ('+S.mfg.length+')']].map(([k,l])=>`<button data-act="sttab" data-v="${k}" class="${stockTab===k?'on':''}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="seg">${[['items','الأصناف ('+S.items.length+')'],['issues','الصرف للمشاريع ('+S.issues.length+')'],['mfg','التصنيع ('+S.mfg.length+')']].map(([k,l])=>`<button data-act="sttab" data-v="${k}" class="${stockTab===k?'on':''}">${l}</button>`).join('')}</div>`;
+  if(stockTab==='issues'){
+    const list=[...S.issues].sort(byDateDesc);
+    return tabs+`<div class="hint" style="margin:0 2px 10px">الخامات اللي بتشتريها بتدخل المخزن. لما تاخد منها لمشروع، اعمل إذن صرف، وتكلفتها (بمتوسط سعر الشراء) بتتحسب على المشروع ده.</div>
+    <div class="list">${list.length?list.map(m=>`<button class="row" data-act="editIssue" data-id="${esc(m.id)}"><div class="dot ic out">${I.box}</div>
+      <div class="m"><div class="ttl">${esc(nameOf('projects',m.projectId))}${m.place?' / '+esc(m.place):''}</div><div class="s">${esc((m.lines||[]).map(x=>nameOf('items',x.itemId)+' '+fmtQ(num(x.qty))).join(' • '))}</div><div class="s">${esc(fdate(m.date))}${m.number?' • إذن '+esc(m.number):''}</div></div>
+      <div class="a">${money(issueCost(m))}</div></button>`).join('')
+      :`<div class="empty">${S.items.length?'لسه مفيش أذونات صرف. دوس + عشان تصرف خامات لمشروع.':'عرّف الخامات الأول من تبويب الأصناف.'}</div>`}</div>`;
+  }
   if(stockTab==='mfg'){
     const list=[...S.mfg].sort(byDateDesc);
     return tabs+`<div class="list">${list.length?list.map(m=>{const it=find('items',m.productId),u=mfgUnitCost(m);
@@ -1848,7 +1863,7 @@ function stockView(){
     :`<div class="card" style="border:1px solid var(--warn);background:var(--warn-l)"><b>حدد تاريخ بداية المخزن</b><div class="hint" style="margin:4px 0 10px">ده اليوم اللي هتعمل فيه الجرد. الفواتير اللي قبله مش هتأثر على المخزن، والجرد هو رصيد أول المدة.</div><button class="btn sm" data-act="stockStart">تحديد التاريخ</button></div>`;
   return tabs+startCard+`<div class="card hero"><div class="lbl">قيمة المخزون (بمتوسط التكلفة)</div><div class="big">${money(val)}</div>
     <div class="sub"><span>خامات ${S.items.filter(i=>i.kind!=='product').length}</span><span>منتجات ${S.items.filter(i=>i.kind==='product').length}</span>${low?`<span>⚠ ${low} صنف قرب يخلص</span>`:''}</div></div>
-  <div class="acts"><button class="btn ghost" data-act="addAdj">⚖ تسوية / جرد</button><button class="btn ghost" data-act="addMfg">🏭 أمر تصنيع</button><button class="btn ghost" data-act="profitRep">📈 الربحية</button></div>
+  <div class="acts"><button class="btn ghost" data-act="addAdj">⚖ تسوية / جرد</button><button class="btn ghost" data-act="addIssue">📤 صرف لمشروع</button><button class="btn ghost" data-act="addMfg">🏭 أمر تصنيع</button><button class="btn ghost" data-act="profitRep">📈 الربحية</button></div>
   <div class="seg">${[['all','الكل'],['raw','الخامات'],['product','المنتجات']].map(([k,l])=>`<button data-act="skind" data-v="${k}" class="${stockKind===k?'on':''}">${l}</button>`).join('')}</div>
   <input class="search" id="srch" data-q="stock" placeholder="بحث باسم الصنف…" value="${esc(q.stock||'')}">
   <div class="list">${list.length?list.map(itemRow).join(''):`<div class="empty">${S.items.length?'مفيش نتائج.':'عرّف الأصناف (الخامات والمنتجات) من زرار +.<br>الفواتير هتحرّك المخزون لما اسم الصنف فيها يكون نفس اسم الصنف هنا.'}</div>`}</div>`;
@@ -1866,7 +1881,7 @@ function itemDetail(id){
         <div class="sum"><span>الكمية المباعة</span><b>${fmtQ(p.qty)} ${esc(it.unit||'')}</b></div><div class="sum"><span>إجمالي المبيعات</span><b>${money(p.rev)}</b></div>
         <div class="sum"><span>(−) التكلفة</span><b>${money(p.cost)}</b></div><div class="sum tot"><span>الربح</span><b class="${p.profit<0?'neg':'pos'}">${money(p.profit)}</b></div>
         <div class="sum"><span>هامش الربح</span><b>${fmt(p.margin)}%</b></div><div class="sum"><span>متوسط سعر البيع للوحدة</span><b>${money(p.qty?p.rev/p.qty:0)}</b></div></div>`:''})()}
-      <div class="acts">${it.kind==='product'?`<button class="btn" data-act="addMfg" data-p="${esc(id)}">🏭 تصنيع</button>`:''}<button class="btn ghost" data-act="addAdj" data-i="${esc(id)}">⚖ تسوية / جرد</button><button class="btn ghost" data-act="editStockItem" data-id="${esc(id)}">تعديل</button></div>
+      <div class="acts">${it.kind==='product'?`<button class="btn" data-act="addMfg" data-p="${esc(id)}">🏭 تصنيع</button>`:''}<button class="btn ghost" data-act="addIssue" data-i="${esc(id)}">📤 صرف لمشروع</button><button class="btn ghost" data-act="addAdj" data-i="${esc(id)}">⚖ تسوية / جرد</button><button class="btn ghost" data-act="editStockItem" data-id="${esc(id)}">تعديل</button></div>
       <h4 style="margin:6px 2px 8px">حركة الصنف</h4>
       ${rows?`<div style="overflow-x:auto"><table class="led"><thead><tr><th>التاريخ</th><th>البيان</th><th>وارد</th><th>صادر</th><th>الرصيد</th></tr></thead><tbody>${rows}</tbody></table></div><div class="hint" style="margin-top:8px">دوس على أي سطر يفتح الفاتورة أو أمر التصنيع بتاعه.</div>`:'<div class="empty">مفيش حركة لسه.</div>'}
       ${it.notes?`<div class="hint" style="margin-top:10px">${esc(it.notes)}</div>`:''}</div>`);
@@ -1976,13 +1991,128 @@ function mfgForm(x,pre={}){
     return {title:x?'تعديل أمر تصنيع':'أمر تصنيع',body:b,foot:footBtns(save,del),focus:null};
   };
 }
+const issueCost=m=>r2(sum(m.lines||[],x=>num(x.qty)*avgCost(x.itemId)));
+function issueForm(x,pre={}){
+  return ()=>{
+    if(!S.items.length)return{title:'صرف لمشروع',body:el('<div><div class="empty">عرّف الخامات الأول من تبويب الأصناف.</div></div>')};
+    const v=x?{...x,lines:(x.lines||[]).map(i=>({...i}))}:{projectId:pre.proj||'',place:'',date:today(),number:String(S.issues.length+1),lines:[{itemId:pre.item||'',qty:''}],note:''};
+    const own=id=>x?sum((x.lines||[]).filter(i=>i.itemId===id),i=>num(i.qty)):0;
+    const b=el(`<div class="form">
+      ${projSelect(v.projectId,{withPlace:1,place:v.place})}
+      <div class="two"><label>التاريخ<input type="date" name="date" value="${esc(v.date)}"></label><label>رقم الإذن<input name="number" value="${esc(v.number||'')}"></label></div>
+      <div class="box"><h4>الخامات المصروفة</h4><div class="ins"></div><button type="button" class="addln">+ خامة</button></div>
+      <div class="box"><div class="sum tot"><span>تكلفة الصرف على المشروع</span><b class="num smt">0</b></div></div>
+      <label>ملاحظات<input name="note" value="${esc(v.note||'')}"></label><div class="warn hint" style="color:var(--out)"></div><div class="err"></div></div>`);
+    const iw=b.querySelector('.ins');
+    const add=i=>{const r=el(`<div class="ln"><div class="r1" style="display:grid;grid-template-columns:1fr 34px;gap:6px;margin-bottom:6px"><select class="ii">${opts(S.items,i.itemId,'— اختار الخامة —')}</select><button type="button" class="x">${I.x}</button></div>
+        <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center"><input class="iq" inputmode="none" data-calc data-expr="${esc(i.expr||'')}" placeholder="الكمية" value="${esc(i.qty)}"><span class="iinfo" style="font-size:12px;color:var(--muted)"></span></div></div>`);
+      r.querySelector('.x').onclick=()=>{r.remove();calc()};iw.appendChild(r)};
+    v.lines.forEach(add);
+    b.querySelector('.addln').onclick=()=>{add({itemId:'',qty:''});calc()};
+    const read=()=>[...iw.querySelectorAll('.ln')].map(r=>({itemId:r.querySelector('.ii').value,qty:r2x(num(r.querySelector('.iq').value)),expr:r.querySelector('.iq').dataset.expr||'',el:r}));
+    const calc=()=>{const ins=read();let tot=0;const warns=[];
+      ins.forEach(i=>{const it=find('items',i.itemId),info=i.el.querySelector('.iinfo');if(!it){info.textContent='';return}
+        const avail=stockQty(it.id)+own(it.id),c=avgCost(it.id);tot+=i.qty*c;
+        info.innerHTML=`${esc(it.unit||'')} • متاح <b class="${i.qty>avail?'neg':''}">${fmtQ(avail)}</b>${c?' • '+fmt(i.qty*c):''}`;
+        if(i.qty>avail)warns.push(`${it.name}: محتاج ${fmtQ(i.qty)} والمتاح ${fmtQ(avail)}`)});
+      b.querySelector('.smt').textContent=fmt(tot);
+      b.querySelector('.warn').textContent=warns.length?'⚠ الكمية مش كفاية: '+warns.join('، ')+' — هيتسجّل والرصيد هيبقى بالسالب.':'';return ins};
+    b.addEventListener('input',calc);b.addEventListener('change',calc);calc();
+    const err=b.querySelector('.err');
+    const save=async()=>{const ins=calc().filter(i=>i.itemId||i.qty);
+      if(!b.querySelector('[name=projectId]').value){err.textContent='اختار المشروع';return}
+      if(!ins.length){err.textContent='ضيف الخامات المصروفة';return}
+      if(ins.some(i=>!i.itemId||i.qty<=0)){err.textContent='فيه خامة من غير اسم أو كمية';return}
+      const projectId=await resolveProject(b,err);if(projectId===false)return;
+      const place=val(b,'place');
+      const ref=x?col('issues').doc(x.id):col('issues').doc();
+      const ok=await run(async()=>{await ref.set({projectId,place,date:val(b,'date')||today(),number:val(b,'number'),lines:ins.map(i=>({itemId:i.itemId,qty:i.qty,...(i.expr?{expr:i.expr}:{})})),note:val(b,'note'),createdAt:x?.createdAt||Date.now(),updatedAt:Date.now()});
+        const pr=find('projects',projectId);if(place&&pr&&!(pr.places||[]).some(z=>norm(z)===norm(place)))await col('projects').doc(projectId).set({...pr,places:[...(pr.places||[]),place],updatedAt:Date.now()})});
+      if(ok){toast('اتسجّل إذن الصرف');popSheet()}};
+    const del=x?async()=>{if(await confirmBox('تحذف إذن الصرف؟ الخامات هترجع للمخزن.')&&await run(()=>col('issues').doc(x.id).delete())){toast('اتحذف');popSheet()}}:null;
+    return {title:x?'تعديل إذن صرف':'صرف خامات لمشروع',body:b,foot:footBtns(save,del),focus:null};
+  };
+}
 function moreSheet(){
   return ()=>{const b=el(`<div class="list">
     <button class="row" data-act="goView" data-v="partners"><div class="dot ic pri">${I.pie}</div><div class="m"><div class="ttl">الشركاء</div><div class="s">رأس المال والنسب والمساهمات</div></div></button>
     <button class="row" data-act="goView" data-v="vat"><div class="dot ic pri">${I.doc}</div><div class="m"><div class="ttl">القيمة المضافة</div><div class="s">رصيد الضريبة من المبيعات والمشتريات والمستخلصات</div></div></button>
+    <button class="row" data-act="goView" data-v="pprofit"><div class="dot ic in">${I.chart}</div><div class="m"><div class="ttl">ربح المشاريع</div><div class="s">إيراد كل مشروع ناقص تكاليفه ونصيبه من المرتبات</div></div></button>
     <button class="row" data-act="goView" data-v="reports"><div class="dot ic pri">${I.chart}</div><div class="m"><div class="ttl">التقارير</div><div class="s">الحصر والموقف المالي والطباعة</div></div></button>
     ${window.__STANDALONE?`<a class="row" href="costing.html" style="text-decoration:none;color:inherit"><div class="dot ic pri">${I.doc}</div><div class="m"><div class="ttl">تحليل التكلفة</div><div class="s">تكلفة المنتجات بالعملية</div></div></a>`:''}</div>`);
     return {title:'المزيد',body:b}};
+}
+
+/* ============ ربح المشاريع (المرتبات بتتوزع بالتساوي على المشاريع اللي اشتغلت في الشهر) ============ */
+let ppFrom='',ppTo='';
+const ppIn=d=>(!ppFrom||(d||'')>=ppFrom)&&(!ppTo||(d||'')<=ppTo);
+const exVat=d=>r2(num(d.subtotal!=null?d.subtotal:d.amount)-num(d.discAmt)-(d.subtotal!=null?0:num(d.vatAmt)));
+/* فاتورة الشراء: الأصناف المخزنية بتدخل المخزن (وتكلفتها بتوصل للمشروع بإذن الصرف أو البيع)، والباقي بيتحسب على مشروع الفاتورة مباشرة */
+function purDirect(d){const ls=d.lines||[];if(!ls.length||!afterStart(d.date))return exVat(d);
+  const tot=sum(ls,l=>num(l.qty)*num(l.price));if(!tot)return exVat(d);
+  const dir=sum(ls.filter(l=>!lineItem(l)),l=>num(l.qty)*num(l.price));return r2(exVat(d)*dir/tot)}
+const ppCashCost=t=>t.kind==='general'&&t.dir==='out'&&!t.link&&t.projectId&&!vatPayCat(t.category);
+/* تكلفة مرتبات الشهر: الأساسي + المكافآت والمنح − الخصومات (للشهور اللي اتصرف فيها مرتب) + المكافآت المصروفة فوراً */
+function salaryCost(ym){
+  return r2(sum(S.employees,e=>{const p=payroll(e,ym);return (p.pays.length?p.base+p.bon+p.gr-p.ded:0)+p.now}));
+}
+function activeProjects(ym){
+  const ids=new Set(),add=(d,pid)=>{if(pid&&ymOf(d)===ym&&find('projects',pid))ids.add(pid)};
+  S.sales.forEach(x=>add(x.date,x.projectId));S.purchases.forEach(x=>add(x.date,x.projectId));
+  S.statements.forEach(x=>add(x.date,x.projectId));S.issues.forEach(x=>add(x.date,x.projectId));S.txns.forEach(t=>{if(ppCashCost(t))add(t.date,t.projectId)});
+  return [...ids];
+}
+function salaryMonths(){
+  const ms=new Set();S.empTx.forEach(t=>ms.add(t.month||ymOf(t.date)));
+  return [...ms].filter(m=>m&&ppIn(m+'-15')).sort();
+}
+function salaryAlloc(){
+  const per={},months=salaryMonths().map(m=>{const c=salaryCost(m),a=activeProjects(m);
+    if(c&&a.length)a.forEach(id=>per[id]=(per[id]||0)+c/a.length);return{m,c,a}}).filter(x=>x.c);
+  return {per,months,unalloc:r2(sum(months.filter(x=>!x.a.length),x=>x.c))};
+}
+function projProfit(id,sal){
+  const rev=r2(sum(S.sales.filter(x=>x.projectId===id&&ppIn(x.date)),exVat));
+  const pur=r2(sum(S.purchases.filter(x=>x.projectId===id&&ppIn(x.date)),purDirect));
+  const stk=r2(sum(S.issues.filter(x=>x.projectId===id&&ppIn(x.date)),issueCost)+sum(S.sales.filter(x=>x.projectId===id&&ppIn(x.date)&&afterStart(x.date)),d=>sum(d.lines||[],l=>{const li=lineItem(l);return li?num(l.qty)*lineFactor(li,l)*avgCost(li.id):0})));
+  const exp=r2(sum(S.txns.filter(t=>ppCashCost(t)&&t.projectId===id&&ppIn(t.date)),t=>num(t.amount)));
+  const ded=r2(sum(S.statements.filter(x=>x.projectId===id&&ppIn(x.date)),x=>sum((x.deductions||[]).filter(z=>!isVatName(dedKey(z))),z=>num(z.amount))));
+  const salary=r2((sal||salaryAlloc()).per[id]||0);
+  const cost=r2(pur+stk+exp+ded+salary);
+  return {rev,pur,stk,exp,ded,salary,cost,profit:r2(rev-cost)};
+}
+const ppFilt=()=>ppFrom||ppTo?`الفترة: ${ppFrom?'من '+fdate(ppFrom):''} ${ppTo?'إلى '+fdate(ppTo):''}`:'كل الفترات';
+function ppData(){const sal=salaryAlloc();
+  const rows=S.projects.map(p=>({p,...projProfit(p.id,sal)})).filter(r=>r.rev||r.cost).sort((a,b)=>b.profit-a.profit);
+  return {sal,rows,T:k=>r2(sum(rows,r=>r[k]))};
+}
+function ppView(){
+  const {sal,rows,T}=ppData();
+  return `<div class="card hero"><div class="lbl">صافي ربح المشاريع</div><div class="big">${money(T('profit'))}</div>
+    <div class="sub"><span>الإيراد ${money(T('rev'))}</span><span>التكاليف ${money(T('cost'))}</span><span>منها مرتبات ${money(T('salary'))}</span></div></div>
+  <div class="card"><div class="form"><div class="two"><label>من<input type="date" data-pp="from" value="${esc(ppFrom)}"></label><label>إلى<input type="date" data-pp="to" value="${esc(ppTo)}"></label></div></div>
+    <div class="hint">الإيراد = فواتير البيع من غير القيمة المضافة. التكاليف = مشتريات المشروع المباشرة + الخامات المصروفة له من المخزن + مصروفات الصندوق المربوطة بالمشروع + استقطاعات المستخلصات (غير القيمة المضافة) + نصيبه من المرتبات.</div></div>
+  <div class="list">${rows.length?rows.map(r=>`<button class="row" data-act="openProj" data-id="${esc(r.p.id)}">
+    <div class="dot ic ${r.profit>=0?'in':'out'}">${I.chart}</div>
+    <div class="m"><div class="ttl">${esc(r.p.name)}</div>
+      <div class="s">إيراد ${fmt(r.rev)} • مشتريات ${fmt(r.pur)}${r.stk?' • خامات من المخزن '+fmt(r.stk):''}${r.exp?' • مصروفات '+fmt(r.exp):''}${r.ded?' • استقطاعات '+fmt(r.ded):''} • مرتبات ${fmt(r.salary)}</div></div>
+    <div class="a" style="color:var(--${r.profit>=0?'in':'out'})">${money(r.profit)}<small>${r.rev?fmt(r.profit/r.rev*100)+'%':''}</small></div></button>`).join('')
+    :'<div class="empty">مفيش مشاريع عليها حركة في الفترة دي.</div>'}</div>
+  ${sal.months.length?`<div class="card" style="margin-top:12px"><b>توزيع المرتبات على المشاريع</b>
+    <div class="hint" style="margin:4px 0 10px">مرتبات كل شهر بتتقسم بالتساوي على المشاريع اللي كان عليها حركة في الشهر ده (بيع أو شراء أو مستخلص أو مصروف).</div>
+    <table class="led"><thead><tr><th>الشهر</th><th>المرتبات</th><th>المشاريع</th><th>لكل مشروع</th></tr></thead><tbody>
+    ${sal.months.map(x=>`<tr><td>${esc(ymName(x.m))}</td><td class="n">${fmt(x.c)}</td><td>${x.a.length?esc(x.a.map(i=>nameOf('projects',i)).join('، ')):'<span style="color:var(--out)">مفيش مشاريع</span>'}</td><td class="n">${x.a.length?fmt(x.c/x.a.length):'—'}</td></tr>`).join('')}
+    </tbody></table>
+    ${sal.unalloc?`<div class="hint" style="color:var(--out)">فيه ${fmt(sal.unalloc)} مرتبات في شهور مفيهاش أي مشروع عليه حركة، فما اتوزعتش.</div>`:''}</div>`:''}
+  ${rows.length?`<div class="acts" style="margin-top:12px"><button class="btn ghost" data-act="ppPrint">🖨 طباعة ربح المشاريع</button></div>`:''}`;
+}
+function ppPrintHTML(){
+  const {sal,rows,T}=ppData();
+  return `<table><thead><tr><th>المشروع</th><th>الإيراد</th><th>مشتريات</th><th>خامات مخزن</th><th>مصروفات</th><th>استقطاعات</th><th>مرتبات</th><th>إجمالي التكلفة</th><th>الربح</th><th>%</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td>${esc(r.p.name)}</td><td class="n">${fmt(r.rev)}</td><td class="n">${fmt(r.pur)}</td><td class="n">${fmt(r.stk)}</td><td class="n">${fmt(r.exp)}</td><td class="n">${fmt(r.ded)}</td><td class="n">${fmt(r.salary)}</td><td class="n">${fmt(r.cost)}</td><td class="n"><b>${fmt(r.profit)}</b></td><td class="n">${r.rev?fmt(r.profit/r.rev*100)+'%':'—'}</td></tr>`).join('')}
+    <tr style="font-weight:800;background:#e8efec"><td>الإجمالي</td>${['rev','pur','stk','exp','ded','salary','cost','profit'].map(k=>`<td class="n">${fmt(T(k))}</td>`).join('')}<td class="n">${T('rev')?fmt(T('profit')/T('rev')*100)+'%':'—'}</td></tr></tbody></table>
+    ${sal.months.length?`<h3>توزيع المرتبات</h3><table><thead><tr><th>الشهر</th><th>المرتبات</th><th>المشاريع</th><th>لكل مشروع</th></tr></thead><tbody>
+    ${sal.months.map(x=>`<tr><td>${esc(ymName(x.m))}</td><td class="n">${fmt(x.c)}</td><td>${esc(x.a.map(i=>nameOf('projects',i)).join('، ')||'—')}</td><td class="n">${x.a.length?fmt(x.c/x.a.length):'—'}</td></tr>`).join('')}</tbody></table>`:''}`;
 }
 
 /* ============ حساب ضريبة القيمة المضافة ============ */
@@ -2040,8 +2170,8 @@ const A={
   sf:d=>{stFilter=d.v;render()},
   closeAll:()=>closeAll(),
   back:()=>popSheet(),
-  fab:()=>{if(view==='reports'||view==='vat')return;({home:()=>pushSheet(txnForm(null,{dir:'out'})),cash:()=>pushSheet(txnForm(null,{dir:'out'})),statements:()=>pushSheet(salesTab==='inv'?saleForm():salesTab==='proj'?projForm():stForm()),
-    customers:()=>pushSheet(partyForm('customers')),suppliers:()=>pushSheet(partyForm('suppliers')),partners:()=>pushSheet(partyForm('partners')),employees:()=>pushSheet(empForm()),stock:()=>pushSheet(stockTab==='mfg'?mfgForm():stockItemForm())})[view]()},
+  fab:()=>{if(view==='reports'||view==='vat'||view==='pprofit')return;({home:()=>pushSheet(txnForm(null,{dir:'out'})),cash:()=>pushSheet(txnForm(null,{dir:'out'})),statements:()=>pushSheet(salesTab==='inv'?saleForm():salesTab==='proj'?projForm():stForm()),
+    customers:()=>pushSheet(partyForm('customers')),suppliers:()=>pushSheet(partyForm('suppliers')),partners:()=>pushSheet(partyForm('partners')),employees:()=>pushSheet(empForm()),stock:()=>pushSheet(stockTab==='mfg'?mfgForm():stockTab==='issues'?issueForm():stockItemForm())})[view]()},
   addTxn:d=>pushSheet(txnForm(null,{dir:d.dir,kind:d.kind,ref:d.ref})),
   editTxn:d=>{const t=find('txns',d.id);if(!t)return;
     if(t.link==='statements'){const s=find('statements',t.linkId);if(s){toast('الحركة دي جاية من مستخلص — عدّلها من هنا');return pushSheet(stForm(s))}}
@@ -2062,6 +2192,7 @@ const A={
   more:()=>pushSheet(moreSheet()),
   goView:d=>{closeAll();view=d.v;scrollTo(0,0);render()},
   sttab:d=>{stockTab=d.v;render()},
+  ppPrint:()=>makePdf('ربح المشاريع',ppPrintHTML(),ppFilt()),
   vatPrint:()=>makePdf('حساب ضريبة القيمة المضافة',vatPrintHTML(),''),
   vatPay:()=>pushSheet(txnForm(null,{dir:'out',kind:'general',cat:'سداد ضريبة القيمة المضافة'})),
   vatOpen:()=>pushSheet(()=>{const b=el(`<div class="form"><div class="seg" data-seg="s"><button type="button" data-v="p">رصيد لصالحي</button><button type="button" data-v="n">مستحق عليّ</button></div>
@@ -2081,6 +2212,8 @@ const A={
   addAdj:d=>pushSheet(adjForm(null,{item:d.i})),
   editAdj:d=>{const a=find('stockAdj',d.id);a&&pushSheet(adjForm(a))},
   addMfg:d=>pushSheet(mfgForm(null,{product:d.p})),
+  addIssue:d=>pushSheet(issueForm(null,{item:d.i,proj:d.proj})),
+  editIssue:d=>{const m=find('issues',d.id);m&&pushSheet(issueForm(m))},
   editMfg:d=>{const m=find('mfg',d.id);m&&pushSheet(mfgForm(m))},
   pm:d=>{payMonth=ymAdd(payMonth,num(d.d));render()},
   openEmp:d=>pushSheet(empDetail(d.id)),
@@ -2118,7 +2251,7 @@ const A={
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=A[t.dataset.act];if(f){e.preventDefault();f(t.dataset)}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='srch'){q[t.dataset.q]=t.value;scheduleRender()}
   if(t.dataset.w==='profit'){wProfit=t.value;scheduleRender()}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.w==='from'){wFrom=t.value;scheduleRender()}if(t.dataset.w==='to'){wTo=t.value;scheduleRender()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.pp){if(t.dataset.pp==='from')ppFrom=t.value;else ppTo=t.value;scheduleRender();return}if(t.dataset.w==='from'){wFrom=t.value;scheduleRender()}if(t.dataset.w==='to'){wTo=t.value;scheduleRender()}});
 
 /* ============ التشغيل والاتصال بالبيانات ============ */
 render();
