@@ -472,7 +472,7 @@ const byDateDesc=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)
 const byDateAsc=(a,b)=>-byDateDesc(a,b);
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ar');
 
-const COLS=['partners','customers','suppliers','txns','purchases','statements','dedItems','contribs','sales','projects','transfers','employees','empTx','items','mfg','stockAdj','settings'];
+const COLS=['partners','customers','suppliers','txns','purchases','statements','dedItems','contribs','sales','projects','transfers','employees','empTx','items','mfg','stockAdj','settings','dists'];
 const S={};COLS.forEach(c=>S[c]=[]);
 const loaded={};
 let db=null,view='home',cashFilter='all',stFilter='all',q={};
@@ -933,6 +933,17 @@ partners(){
     <div style="overflow-x:auto"><table class="led"><thead><tr><th>التاريخ</th><th>الحركة</th>${ps.map(p=>`<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
     ${hist.map((h,i)=>`<tr ${i===hist.length-1?'style="background:var(--pri-l);font-weight:700"':''}><td>${esc(fdate(h.date))}</td><td>${esc(h.t)}<div style="color:var(--muted);font-size:11px">${money(h.v)}</div></td>${ps.map(p=>`<td class="n">${fmt(h.pc[p.id])}%</td>`).join('')}</tr>`).join('')}
     </tbody></table></div></div>`:''}
+
+  <div class="sec"><h2>توزيعات أرباح اتصرفت</h2><button class="lnk" data-act="addDist">+ توزيع أرباح</button></div>
+  <div class="hint" style="margin:-4px 2px 8px">أرباح خدها الشركاء. بتخرج من الصندوق (لو اخترت كده)، ومش بتأثر على رأس المال ولا النسب.</div>
+  ${S.dists.length?`<div class="card"><table class="led"><thead><tr><th>الشريك</th><th>إجمالي الأرباح اللي خدها</th></tr></thead><tbody>
+    ${ps.map(p=>`<tr><td>${esc(p.name)}</td><td class="n"><b>${money(distTotal(p.id))}</b></td></tr>`).join('')}
+    <tr style="background:#f6f8f7;font-weight:800"><td>الإجمالي</td><td class="n">${money(sum(S.dists,d=>num(d.amount)))}</td></tr></tbody></table></div>`:''}
+  <div class="list">${S.dists.length?[...S.dists].sort(byDateDesc).map(d=>`<button class="row" data-act="editDist" data-id="${esc(d.id)}">
+      <div class="dot ic out">${I.pie}</div>
+      <div class="m"><div class="ttl">${esc(d.note||'توزيع أرباح')}</div><div class="s">${esc(Object.entries(d.shares||{}).filter(([k,v])=>num(v)).map(([k,v])=>nameOf('partners',k)+' '+fmt(num(v))).join(' • '))}</div><div class="s">${esc(fdate(d.date))}${d.fromCash===false?' • من بره الصندوق':' • من الصندوق'}</div></div>
+      <div class="a">${money(num(d.amount))}</div></button>`).join('')
+    :`<div class="empty">مفيش توزيعات أرباح متسجلة.</div>`}</div>
 
   <div class="sec"><h2>مساهمات دفعها شركاء من جيبهم</h2><button class="lnk" data-act="addContrib">+ إضافة</button></div>
   <div class="hint" style="margin:-4px 2px 8px">زي تكلفة تجهيز المشروع: بتتقسم بالتساوي على الشركاء اللي تختارهم، وبتتحسب في رصيدهم ونسبتهم، ومش بتدخل الصندوق.</div>
@@ -1428,6 +1439,53 @@ function contribForm(c){
       if(await run(()=>ref.set({note:val(b,'note')||'مساهمة مباشرة',amount:a,date:val(b,'date')||today(),partnerIds:ids,createdAt:c?.createdAt||Date.now(),updatedAt:Date.now()}))){toast('اتحفظت');popSheet()}};
     const del=c?async()=>{if(await confirmBox('تحذف المساهمة دي؟ أرصدة ونسب الشركاء هتتعدّل.')&&await run(()=>col('contribs').doc(c.id).delete())){toast('اتحذفت');popSheet()}}:null;
     return {title:c?'تعديل مساهمة':'مساهمة دفعها شركاء من جيبهم',body:b,foot:footBtns(save,del),focus:c?null:'[name=amount]'};
+  };
+}
+
+const distTotal=id=>sum(S.dists,d=>num((d.shares||{})[id]));
+async function syncDistCash(id,d){
+  const tref=col('txns').doc('pd_'+id);
+  if(d&&d.fromCash!==false)await tref.set({dir:'out',amount:num(d.amount),date:d.date,kind:'general',refId:'',category:'توزيع أرباح',
+    note:`توزيع أرباح — ${Object.entries(d.shares||{}).filter(([k,v])=>num(v)).map(([k,v])=>nameOf('partners',k)+' '+fmt(num(v))).join('، ')}${d.note&&d.note!=='توزيع أرباح'?' — '+d.note:''}`,
+    link:'dists',linkId:id,createdAt:d.createdAt,updatedAt:Date.now()});
+  else await tref.delete();
+}
+function distForm(d){
+  return ()=>{
+    if(!S.partners.length){const b=el('<div><div class="empty">ضيف الشركاء الأول.</div></div>');return{title:'توزيع أرباح',body:b}}
+    const v=d?{...d}:{date:today(),amount:'',note:'توزيع أرباح',shares:{},fromCash:true};
+    const ps=[...S.partners].sort(byName),tot=sum(ps,p=>partnerPaid(p.id));
+    const b=el(`<div class="form">
+      <div class="two"><label>إجمالي الأرباح<input name="amount" inputmode="decimal" autocomplete="off" value="${esc(v.amount)}" placeholder="0"></label>
+      <label>التاريخ<input type="date" name="date" value="${esc(v.date)}"></label></div>
+      <button type="button" class="btn ghost" data-x="byPct">وزّع الإجمالي بنسب الشركاء الحالية</button>
+      <div class="box"><h4>نصيب كل شريك (تقدر تكتبه بإيدك)</h4>
+        ${ps.map(p=>`<label>${esc(p.name)} <small style="color:var(--muted)">${tot?fmt(partnerPaid(p.id)/tot*100)+'%':''}</small><input data-pid="${esc(p.id)}" inputmode="decimal" autocomplete="off" value="${esc((v.shares||{})[p.id]??'')}" placeholder="0"></label>`).join('')}
+        <div class="hint sumh"></div></div>
+      <label class="chk"><input type="checkbox" name="fromCash" ${v.fromCash!==false?'checked':''}><span>الفلوس دي خرجت من الصندوق</span></label>
+      <label>البيان<input name="note" value="${esc(v.note||'')}"></label>
+      <div class="hint">التوزيع مش بيقلّل رأس مال الشريك ولا بيغيّر نسبته.</div>
+      <div class="err"></div></div>`);
+    const ins=[...b.querySelectorAll('[data-pid]')],amt=b.querySelector('[name=amount]'),sh=b.querySelector('.sumh');
+    let manual=!!d;
+    const shares=()=>Object.fromEntries(ins.map(i=>[i.dataset.pid,r2(num(i.value))]));
+    const upd=()=>{const s=r2(sum(Object.values(shares()),x=>x)),a=r2(num(amt.value));
+      sh.textContent=`مجموع الأنصبة ${fmt(s)}`+(a&&Math.abs(s-a)>0.01?` — مختلف عن الإجمالي (${fmt(a)})`:'')};
+    const byPct=()=>{const a=num(amt.value);ins.forEach(i=>{const pc=tot?partnerPaid(i.dataset.pid)/tot:1/ins.length;i.value=a?r2(a*pc):''});upd()};
+    b.querySelector('[data-x=byPct]').onclick=()=>{manual=false;byPct()};
+    amt.addEventListener('input',()=>{manual?upd():byPct()});
+    ins.forEach(i=>i.addEventListener('input',()=>{manual=true;upd()}));
+    upd();
+    const err=b.querySelector('.err');
+    const save=async()=>{const s=shares(),st=r2(sum(Object.values(s),x=>x));
+      if(st<=0){err.textContent='اكتب نصيب الشركاء';return}
+      const a=r2(num(amt.value));if(a&&Math.abs(a-st)>0.01&&!await confirmBox(`مجموع الأنصبة ${fmt(st)} مختلف عن الإجمالي ${fmt(a)}. هيتحفظ الإجمالي = ${fmt(st)}. تكمل؟`))return;
+      const ref=d?col('dists').doc(d.id):col('dists').doc();
+      const doc={amount:st,date:val(b,'date')||today(),note:val(b,'note')||'توزيع أرباح',shares:Object.fromEntries(Object.entries(s).filter(([k,x])=>x)),
+        fromCash:b.querySelector('[name=fromCash]').checked,createdAt:d?.createdAt||Date.now(),updatedAt:Date.now()};
+      if(await run(async()=>{await ref.set(doc);await syncDistCash(ref.id,doc)})){toast('اتحفظ');popSheet()}};
+    const del=d?async()=>{if(await confirmBox('تحذف التوزيع ده؟ لو كان خارج من الصندوق، الحركة هتتشال من الصندوق.')&&await run(async()=>{await col('dists').doc(d.id).delete();await syncDistCash(d.id,null)})){toast('اتحذف');popSheet()}}:null;
+    return {title:d?'تعديل توزيع أرباح':'توزيع أرباح',body:b,foot:footBtns(save,del),focus:d?null:'[name=amount]'};
   };
 }
 
@@ -1988,6 +2046,7 @@ const A={
   editTxn:d=>{const t=find('txns',d.id);if(!t)return;
     if(t.link==='statements'){const s=find('statements',t.linkId);if(s){toast('الحركة دي جاية من مستخلص — عدّلها من هنا');return pushSheet(stForm(s))}}
     if(t.link==='empTx'){const s=find('empTx',t.linkId);if(s){toast('الحركة دي تبع موظف — عدّلها من هنا');return pushSheet(s.type==='salary'?payForm(s.empId,s.month,s):empTxForm(s))}}
+    if(t.link==='dists'){const s=find('dists',t.linkId);if(s){toast('الحركة دي توزيع أرباح — عدّلها من هنا');return pushSheet(distForm(s))}}
     if(t.link==='sales'){const s=find('sales',t.linkId);if(s){toast('الحركة دي جاية من فاتورة بيع — عدّلها من هنا');return pushSheet(saleForm(s))}}
     if(t.link==='purchases'){const s=find('purchases',t.linkId);if(s){toast('الحركة دي جاية من فاتورة شراء — عدّلها من هنا');return pushSheet(puForm(s))}}
     pushSheet(txnForm(t))},
@@ -2052,6 +2111,8 @@ const A={
   seedItems:async()=>{const base=Date.now();const names=['ضريبة الخصم والإضافة','تأمين ابتدائي / ضمان أعمال','دمغة هندسية','دمغة نقابة','تأمينات اجتماعية','ضريبة القيمة المضافة','غرامات / خصومات','استرداد دفعة مقدمة'];
     await run(async()=>{for(let i=0;i<names.length;i++)await col('dedItems').doc().set({name:names[i],order:base+i,createdAt:base+i})});toast('اتضافت البنود — تقدر تعدّلها أو تمسح اللي مش محتاجه')},
   addContrib:()=>pushSheet(contribForm()),
+  addDist:()=>pushSheet(distForm()),
+  editDist:d=>{const x=find('dists',d.id);x&&pushSheet(distForm(x))},
   editContrib:d=>{const c=find('contribs',d.id);c&&pushSheet(contribForm(c))}
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=A[t.dataset.act];if(f){e.preventDefault();f(t.dataset)}});
