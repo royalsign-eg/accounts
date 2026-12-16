@@ -515,6 +515,7 @@ function partnerWeight(id,from,to){
   return w;
 }
 function firstPartnerDate(){const ds=S.partners.flatMap(p=>partnerEvents(p.id).map(e=>e.date)).filter(Boolean).sort();return ds[0]||today()}
+const pjTag=d=>d.projectId&&find('projects',d.projectId)?` — ${nameOf('projects',d.projectId)}${d.place?' / '+d.place:''}`:(d.place?` — ${d.place}`:'');
 /* بنود الاستقطاعات */
 const dedItemsSorted=()=>[...S.dedItems].sort((a,b)=>(a.order||0)-(b.order||0));
 const dedKey=d=>{const it=d.itemId&&find('dedItems',d.itemId);return (it?it.name:(d.name||'أخرى')).trim()||'أخرى'};
@@ -1347,8 +1348,8 @@ function partyDetail(c,id){
       if(num(p.opening))rows.push({date:'',d:num(p.opening),c:0,t:'رصيد افتتاحي'});
       S.transfers.filter(t=>t.fromId===id||t.toId===id).forEach(t=>{const out=t.fromId===id;rows.push({date:t.date,d:out?0:num(t.amount),c:out?num(t.amount):0,
         t:`شهادة أعمال ${t.number||''} ${out?'منقولة إلى ':'منقولة من '}${nameOf('customers',out?t.toId:t.fromId)}`,sub:t.note||'',ca:t.createdAt,act:'editTr',aid:t.id})});
-      S.sales.filter(s=>s.customerId===id).forEach(s=>rows.push({date:s.date,d:num(s.amount),c:0,t:`فاتورة بيع ${s.number||''}`,sub:s.note||'',ca:s.createdAt,act:'editSale',aid:s.id}));
-      sts.forEach(s=>rows.push({date:s.date,d:0,c:stSettled(s),t:`مستخلص ${s.number||''}`,sub:`استقطاعات ${fmt(num(s.dedTotal))}${s.offCash?'':` • دخل الصندوق ${fmt(num(s.collected))}${stPending(s)>0.004?` • صافي لسه متحصّلش ${fmt(stPending(s))}`:''}`}`,ca:s.createdAt,act:'editSt',aid:s.id}));
+      S.sales.filter(s=>s.customerId===id).forEach(s=>rows.push({date:s.date,d:num(s.amount),c:0,t:`فاتورة بيع ${s.number||''}${pjTag(s)}`,sub:s.note||'',ca:s.createdAt,act:'editSale',aid:s.id}));
+      sts.forEach(s=>rows.push({date:s.date,d:0,c:stSettled(s),t:`مستخلص ${s.number||''}${pjTag(s)}`,sub:`استقطاعات ${fmt(num(s.dedTotal))}${s.offCash?'':` • دخل الصندوق ${fmt(num(s.collected))}${stPending(s)>0.004?` • صافي لسه متحصّلش ${fmt(stPending(s))}`:''}`}`,ca:s.createdAt,act:'editSt',aid:s.id}));
       partyTx('customer',id).filter(t=>t.link!=='statements').forEach(t=>rows.push({date:t.date,d:t.dir==='out'?num(t.amount):0,c:t.dir==='in'?num(t.amount):0,t:t.note||(t.dir==='in'?'تحصيل':'رد مبلغ'),ca:(t.createdAt||0)+1,act:'editTxn',aid:t.id}));
       const br=dedBreakdown(sts);
       if(br.length)extra=`<div class="box"><h4>تفصيلة الاستقطاعات على العميل ده</h4>${br.map(([k,v])=>`<div class="sum"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join('')}
@@ -1360,7 +1361,7 @@ function partyDetail(c,id){
       acts=`<button class="btn" data-act="addPu" data-sup="${esc(id)}">فاتورة شراء</button>
         <button class="btn ghost" data-act="addTxn" data-dir="out" data-kind="supplier" data-ref="${esc(id)}">دفعة للمورد</button>`;
       if(num(p.opening))rows.push({date:'',d:0,c:num(p.opening),t:'رصيد افتتاحي'});
-      pus.forEach(s=>rows.push({date:s.date,d:0,c:num(s.amount),t:`فاتورة ${s.number||''} ${s.note?'— '+s.note:''}`,ca:s.createdAt,act:'editPu',aid:s.id}));
+      pus.forEach(s=>rows.push({date:s.date,d:0,c:num(s.amount),t:`فاتورة ${s.number||''}${pjTag(s)} ${s.note?'— '+s.note:''}`,ca:s.createdAt,act:'editPu',aid:s.id}));
       partyTx('supplier',id).forEach(t=>rows.push({date:t.date,d:t.dir==='out'?num(t.amount):0,c:t.dir==='in'?num(t.amount):0,t:t.note||'دفعة',ca:(t.createdAt||0)+1,act:'editTxn',aid:t.id}));
     }else{
       const totB=sum(S.partners,x=>partnerPaid(x.id)),paid=partnerPaid(id),pc=totB?paid/totB*100:0;
