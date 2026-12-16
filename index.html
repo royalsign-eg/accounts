@@ -655,7 +655,7 @@ function finData(){
   const opening=party&&!rep.proj&&!rep.from?num(party.opening):0;
   const pays=[];
   invs.forEach(d=>{if(num(d[paidF]))pays.push({date:d.date,t:`مع فاتورة ${d.number||''}`,who:nameOf(sale?'customers':'suppliers',d[pf]),v:num(d[paidF])})});
-  sts.forEach(d=>pays.push({date:d.date,t:`مستخلص ${d.number||''} (استقطاعات ${fmt(num(d.dedTotal))}، صافي ${fmt(num(d.net))})`,who:nameOf('customers',d.customerId),v:num(d.gross),st:1}));
+  sts.forEach(d=>pays.push({date:d.date,t:`مستخلص ${d.number||''}`,who:nameOf('customers',d.customerId),v:num(d.gross),st:1}));
   S.txns.filter(t=>t.kind===kind&&!t.link&&(!rep.party||t.refId===rep.party)&&inP(t.projectId)&&inD(t.date)).forEach(t=>{
     const plus=sale?t.dir==='in':t.dir==='out';pays.push({date:t.date,t:t.note||(plus?'دفعة':'رد مبلغ'),who:nameOf(sale?'customers':'suppliers',t.refId),v:plus?num(t.amount):-num(t.amount)})});
   let trIn=0;const trList=[];
@@ -683,7 +683,6 @@ function finHTML(f,pr){
     ${f.other||!f.stCount?`<div class="sum"><span>(−) ${f.sale?(f.stCount?'دفعات تانية':'الدفعات المحصّلة من '+who):'المدفوع لـ'+who}</span><b class="pos">${m(f.other)}</b></div>`:''}
     <div class="sum tot"><span>${f.rem>=0?(f.sale?'المتبقي على '+who:'المتبقي لـ'+who):(f.sale?'مدفوع زيادة من '+who:'مدفوع زيادة لـ'+who)}</span><b class="${f.rem>0.004?'neg':''}">${m(Math.abs(f.rem))}</b></div>
   </div>
-  ${f.stCount?`<div class="${pr?'box':'card'}"><b>من المستخلصات</b>${row('إجمالي المستخلصات',f.stGross)}${row('(−) الاستقطاعات',f.stDed)}${row('دخل الصندوق',f.stColl)}${f.stPend>0.004?row('صافي لسه متحصّلش',f.stPend,'neg'):''}</div>`:''}
   ${f.pays.length?`${pr?'<h4>المستخلصات والدفعات</h4>':'<div class="sec"><h2>المستخلصات والدفعات ('+f.pays.length+')</h2></div>'}
   <div style="overflow-x:auto"><table class="led"><thead><tr><th>التاريخ</th><th>البيان</th>${rep.party?'':'<th>الاسم</th>'}<th>المبلغ</th></tr></thead><tbody>
     ${f.pays.map(p=>`<tr><td class="n">${esc(fdate(p.date))}</td><td>${esc(p.t)}</td>${rep.party?'':`<td>${esc(p.who)}</td>`}<td class="n">${m(p.v)}</td></tr>`).join('')}
