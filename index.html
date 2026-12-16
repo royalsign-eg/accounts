@@ -654,13 +654,14 @@ function finData(){
   const party=rep.party&&find(sale?'customers':'suppliers',rep.party);
   const opening=party&&!rep.proj&&!rep.from?num(party.opening):0;
   const pays=[];
-  invs.forEach(d=>{if(num(d[paidF]))pays.push({date:d.date,t:`مع فاتورة ${d.number||''}`,who:nameOf(sale?'customers':'suppliers',d[pf]),v:num(d[paidF])})});
-  sts.forEach(d=>pays.push({date:d.date,t:`مستخلص ${d.number||''}`,who:nameOf('customers',d.customerId),v:num(d.gross),st:1}));
+  const pjl=d=>d.projectId?nameOf('projects',d.projectId)+(d.place?' / '+d.place:''):'';
+  invs.forEach(d=>{if(num(d[paidF]))pays.push({date:d.date,pj:pjl(d),t:`مع فاتورة ${d.number||''}`,who:nameOf(sale?'customers':'suppliers',d[pf]),v:num(d[paidF])})});
+  sts.forEach(d=>pays.push({date:d.date,pj:pjl(d),t:`مستخلص ${d.number||''}`,who:nameOf('customers',d.customerId),v:num(d.gross),st:1}));
   S.txns.filter(t=>t.kind===kind&&!t.link&&(!rep.party||t.refId===rep.party)&&inP(t.projectId)&&inD(t.date)).forEach(t=>{
-    const plus=sale?t.dir==='in':t.dir==='out';pays.push({date:t.date,t:t.note||(plus?'دفعة':'رد مبلغ'),who:nameOf(sale?'customers':'suppliers',t.refId),v:plus?num(t.amount):-num(t.amount)})});
+    const plus=sale?t.dir==='in':t.dir==='out';pays.push({date:t.date,pj:pjl(t),t:t.note||(plus?'دفعة':'رد مبلغ'),who:nameOf(sale?'customers':'suppliers',t.refId),v:plus?num(t.amount):-num(t.amount)})});
   let trIn=0;const trList=[];
   if(sale&&rep.party)S.transfers.filter(t=>(t.fromId===rep.party||t.toId===rep.party)&&inP(t.projectId)&&inD(t.date)).forEach(t=>{
-    if(t.fromId===rep.party)pays.push({date:t.date,t:`شهادة أعمال ${t.number||''} منقولة إلى ${nameOf('customers',t.toId)}`,who:'',v:num(t.amount)});else{trIn+=num(t.amount);trList.push(t)}});
+    if(t.fromId===rep.party)pays.push({date:t.date,pj:pjl(t),t:`شهادة أعمال ${t.number||''} منقولة إلى ${nameOf('customers',t.toId)}`,who:'',v:num(t.amount)});else{trIn+=num(t.amount);trList.push(t)}});
   pays.sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const f={sale,trIn,trList,invCount:invs.length,stCount:sts.length,opening,
     sub:sum(invs,d=>num(d.subtotal!=null?d.subtotal:d.amount)),disc:sum(invs,d=>num(d.discAmt)),vat:sum(invs,d=>num(d.vatAmt)),wht:sum(invs,d=>num(d.whtAmt)),invNet:sum(invs,d=>num(d.amount)),
@@ -684,9 +685,9 @@ function finHTML(f,pr){
     <div class="sum tot"><span>${f.rem>=0?(f.sale?'المتبقي على '+who:'المتبقي لـ'+who):(f.sale?'مدفوع زيادة من '+who:'مدفوع زيادة لـ'+who)}</span><b class="${f.rem>0.004?'neg':''}">${m(Math.abs(f.rem))}</b></div>
   </div>
   ${f.pays.length?`${pr?'<h4>المستخلصات والدفعات</h4>':'<div class="sec"><h2>المستخلصات والدفعات ('+f.pays.length+')</h2></div>'}
-  <div style="overflow-x:auto"><table class="led"><thead><tr><th>التاريخ</th><th>البيان</th>${rep.party?'':'<th>الاسم</th>'}<th>المبلغ</th></tr></thead><tbody>
-    ${f.pays.map(p=>`<tr><td class="n">${esc(fdate(p.date))}</td><td>${esc(p.t)}</td>${rep.party?'':`<td>${esc(p.who)}</td>`}<td class="n">${m(p.v)}</td></tr>`).join('')}
-    <tr style="font-weight:800;background:#f6f8f7"><td></td><td>الإجمالي</td>${rep.party?'':'<td></td>'}<td class="n">${m(f.paid)}</td></tr></tbody></table></div>`:''}
+  <div style="overflow-x:auto"><table class="led"><thead><tr><th>التاريخ</th><th>البيان</th><th>المشروع / المكان</th>${rep.party?'':'<th>الاسم</th>'}<th>المبلغ</th></tr></thead><tbody>
+    ${f.pays.map(p=>`<tr><td class="n">${esc(fdate(p.date))}</td><td>${esc(p.t)}</td><td>${esc(p.pj||'—')}</td>${rep.party?'':`<td>${esc(p.who)}</td>`}<td class="n">${m(p.v)}</td></tr>`).join('')}
+    <tr style="font-weight:800;background:#f6f8f7"><td></td><td>الإجمالي</td><td></td>${rep.party?'':'<td></td>'}<td class="n">${m(f.paid)}</td></tr></tbody></table></div>`:''}
   ${rep.item?`<div class="hint" style="margin:8px 2px 0">الموقف المالي محسوب على كل ${f.sale?'فواتير ومستخلصات':'فواتير'} ${rep.proj?'المشروع':rep.party?'الجهة':'الفترة'}، مش على الصنف بس، لأن الدفعات مش مقسومة على الأصناف.</div>`:''}`;
 }
 function summaryHTML(pr){
