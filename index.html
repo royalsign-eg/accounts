@@ -697,14 +697,14 @@ function summaryHTML(pr){
   const units=new Set(rows.map(r=>r.unit||'')),showQty=rep.group==='item'||(!!rep.item&&units.size===1),tv=sum(rows,r=>r.total),tq=sum(rows,r=>r.qty);
   const m=pr?fmt:money;
   if(!rows.length)return '';
-  const cols=1+(showQty?1:0)+(rep.group==='item'?1:0)+2;
-  const line=x=>`<tr><td>${esc(x.label)}</td>${showQty?`<td class="n">${x.mixed?'وحدات مختلفة':`${fmt(x.qty)} ${esc([...x.units][0]||'')}`}</td>`:''}${rep.group==='item'?`<td class="n">${x.qty&&!x.mixed?m(x.total/x.qty):'—'}</td>`:''}<td class="n"><b>${m(x.total)}</b></td><td class="n">${x.docs.size}</td></tr>`;
+  const cols=1+(showQty?1:0)+(rep.group==='item'?1:0)+1;
+  const line=x=>`<tr><td>${esc(x.label)}</td>${showQty?`<td class="n">${x.mixed?'وحدات مختلفة':`${fmt(x.qty)} ${esc([...x.units][0]||'')}`}</td>`:''}${rep.group==='item'?`<td class="n">${x.qty&&!x.mixed?m(x.total/x.qty):'—'}</td>`:''}<td class="n"><b>${m(x.total)}</b></td></tr>`;
   let body;
   if(rep.group==='project')body=groups.map(line).join('');
   else{
     const byP={};rows.forEach(r=>(byP[r.projName]=byP[r.projName]||[]).push(r));
     const names=Object.keys(byP).sort((a,b)=>a==='بدون مشروع'?1:b==='بدون مشروع'?-1:a.localeCompare(b,'ar'));
-    const subTot=(lbl,arr,style)=>{const u=new Set(arr.map(r=>r.unit||''));return `<tr style="${style}"><td>${lbl}</td>${showQty?`<td class="n">${u.size===1?fmt(sum(arr,r=>r.qty))+' '+esc([...u][0]):''}</td>`:''}${rep.group==='item'?'<td></td>':''}<td class="n">${m(sum(arr,r=>r.total))}</td><td class="n">${new Set(arr.map(r=>r.kind+r.id)).size}</td></tr>`};
+    const subTot=(lbl,arr,style)=>{const u=new Set(arr.map(r=>r.unit||''));return `<tr style="${style}"><td>${lbl}</td>${showQty?`<td class="n">${u.size===1?fmt(sum(arr,r=>r.qty))+' '+esc([...u][0]):''}</td>`:''}${rep.group==='item'?'<td></td>':''}<td class="n">${m(sum(arr,r=>r.total))}</td></tr>`};
     body=names.map(n=>{const pr_=byP[n],u=new Set(pr_.map(r=>r.unit||''));
       const hasPl=pr_.some(r=>r.place);let inner;
       if(hasPl){const byPl={};pr_.forEach(r=>(byPl[r.place||'بدون مكان محدد']=byPl[r.place||'بدون مكان محدد']||[]).push(r));
@@ -712,11 +712,11 @@ function summaryHTML(pr){
           `<tr style="background:#f3f6f5"><td colspan="${cols}" style="font-weight:700;padding-right:18px">📍 ${esc(pl)}</td></tr>`+makeGroups(byPl[pl]).map(line).join('')+subTot(`إجمالي ${esc(pl)}`,byPl[pl],'font-weight:600;background:#fbfcfc;color:#3a4a45')).join('')}
       else inner=makeGroups(pr_).map(line).join('');
       return `<tr style="background:var(--pri-l,#e3f1ed)"><td colspan="${cols}" style="font-weight:800;color:var(--pri,#0e6656)">📁 ${esc(n)}</td></tr>`+inner+
-        `<tr style="font-weight:700;background:#fafbfb"><td>إجمالي ${esc(n)}</td>${showQty?`<td class="n">${u.size===1?fmt(sum(pr_,r=>r.qty))+' '+esc([...u][0]):''}</td>`:''}${rep.group==='item'?'<td></td>':''}<td class="n">${m(sum(pr_,r=>r.total))}</td><td class="n">${new Set(pr_.map(r=>r.kind+r.id)).size}</td></tr>`}).join('');
+        `<tr style="font-weight:700;background:#fafbfb"><td>إجمالي ${esc(n)}</td>${showQty?`<td class="n">${u.size===1?fmt(sum(pr_,r=>r.qty))+' '+esc([...u][0]):''}</td>`:''}${rep.group==='item'?'<td></td>':''}<td class="n">${m(sum(pr_,r=>r.total))}</td></tr>`}).join('');
   }
-  return `${pr?`<h2>ملخص الأعمال حسب ${gl}</h2>`:''}<div style="overflow-x:auto"><table class="led"><thead><tr><th>${gl}</th>${showQty?'<th>الكمية</th>':''}${rep.group==='item'?'<th>متوسط السعر</th>':''}<th>القيمة</th><th>فواتير</th></tr></thead><tbody>
+  return `${pr?`<h2>ملخص الأعمال حسب ${gl}</h2>`:''}<div style="overflow-x:auto"><table class="led"><thead><tr><th>${gl}</th>${showQty?'<th>الكمية</th>':''}${rep.group==='item'?'<th>متوسط السعر</th>':''}<th>القيمة</th></tr></thead><tbody>
     ${body}
-    <tr style="background:#e8efec;font-weight:800;border-top:2px solid #0e6656"><td>الإجمالي العام</td>${showQty?`<td class="n">${units.size===1?fmt(tq)+' '+esc([...units][0]):''}</td>`:''}${rep.group==='item'?'<td></td>':''}<td class="n">${m(tv)}</td><td class="n">${new Set(rows.map(r=>r.kind+r.id)).size}</td></tr></tbody></table></div>
+    <tr style="background:#e8efec;font-weight:800;border-top:2px solid #0e6656"><td>الإجمالي العام</td>${showQty?`<td class="n">${units.size===1?fmt(tq)+' '+esc([...units][0]):''}</td>`:''}${rep.group==='item'?'<td></td>':''}<td class="n">${m(tv)}</td></tr></tbody></table></div>
   <div class="hint" style="margin:8px 2px 0">قيم الأصناف قبل الخصم والضرايب.</div>`;
 }
 function reportView(){
